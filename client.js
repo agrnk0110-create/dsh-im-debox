@@ -60,10 +60,12 @@ window.__ModuleLoader__.load({
         '.dp-primary:active:not(:disabled){transform:translateY(1px)}',
         '.dp-ghost{transition:border-color 140ms ease,color 140ms ease}',
         '.dp-ghost:hover:not(:disabled){border-color:rgba(120,120,128,.4)}',
-        '.dp-link{transition:color 140ms ease}',
+        '.dp-link{transition:color 140ms ease;padding:4px 8px;margin:-4px -8px;border-radius:6px;min-height:24px}',
         '.dp-link:hover:not(:disabled){color:#21C161}',
         '.dp-toggle{transition:background-color 160ms ease}',
         '.dp-toggle:hover:not(:disabled){filter:brightness(1.04)}',
+        '.dp-primary:focus-visible,.dp-ghost:focus-visible,.dp-link:focus-visible{outline:2px solid #21C161;outline-offset:2px}',
+        '.dp-toggle:focus-visible{outline:2px solid #21C161;outline-offset:2px;border-radius:999px}',
         '.dp-row:hover{background:rgba(120,120,128,.035)}',
       ].join('')
       document.head.appendChild(el)
@@ -522,6 +524,21 @@ window.__ModuleLoader__.load({
         )
       }, [apiKey, workdir, allowAll, users])
 
+      // Closing or refreshing the window with pending edits would silently drop
+      // them, and the panel has no other place to recover from.
+      useEffect(() => {
+        if (!dirty) return undefined
+        const target = globalThis.window
+        if (!target) return undefined
+        const guard = (event) => {
+          event.preventDefault()
+          event.returnValue = ''
+          return ''
+        }
+        target.addEventListener('beforeunload', guard)
+        return () => target.removeEventListener('beforeunload', guard)
+      }, [dirty])
+
       const run = useCallback((name, task) => {
         setBusy(name)
         setError('')
@@ -601,8 +618,15 @@ window.__ModuleLoader__.load({
       const disabled = busy !== ''
 
       return h(
-        'div',
-        { style: style.page },
+        'form',
+        {
+          style: style.page,
+          noValidate: true,
+          onSubmit: (event) => {
+            event.preventDefault()
+            if (!disabled && dirty) onSave()
+          },
+        },
         h(
           'div',
           { style: style.hero },
@@ -629,11 +653,12 @@ window.__ModuleLoader__.load({
             h('input', {
               className: 'dp-field',
               type: 'password',
+              name: 'debox-bot-app-key',
               style: Object.assign({}, style.input, { width: 260 }),
               value: apiKey,
               placeholder: keyConfigured ? '••••••••••••••••' : 'AK 开头的 App Key',
               onChange: (event) => setApiKey(event.target.value),
-              autoComplete: 'off',
+              autoComplete: 'new-password',
               spellCheck: false,
               disabled,
             }),
@@ -670,6 +695,7 @@ window.__ModuleLoader__.load({
             { first: true, label: '工作区目录', hint: 'DeBox 消息触发的会话都在这里创建和读写' },
             h('input', {
               className: 'dp-field',
+              name: 'debox-workdir',
               style: Object.assign({}, style.input, { width: 280 }),
               value: workdir,
               placeholder: '选择或输入目录',
@@ -694,6 +720,7 @@ window.__ModuleLoader__.load({
             { label: '允许的 DeBox 用户', hint: '每行一个 user_id，也可用逗号分隔；在 DeBox 里给机器人发 /id 可以查到' },
             h('textarea', {
               className: 'dp-field',
+              name: 'debox-allowed-users',
               style: style.area,
               value: users,
               placeholder: 'u1abcxyz',
@@ -720,11 +747,10 @@ window.__ModuleLoader__.load({
           h(
             'button',
             {
-              type: 'button',
+              type: 'submit',
               className: 'dp-primary',
               style: Object.assign({}, style.primary, disabled || !dirty ? style.disabled : null),
               disabled: disabled || !dirty,
-              onClick: onSave,
             },
             busy === 'save' ? '保存中…' : '保存',
           ),
